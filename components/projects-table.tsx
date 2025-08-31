@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -46,6 +46,7 @@ import { toast } from "@/hooks/use-toast"
 // Define the project data type
 type Project = {
   id: string
+  projectId: string
   name: string
   client: string
   startDate: string
@@ -76,109 +77,7 @@ type Project = {
   }
 }
 
-// Sample data with enhanced fields
-const data: Project[] = [
-  {
-    id: "PROJ-1234",
-    name: "Website Redesign",
-    client: "Acme Corp",
-    startDate: "2023-05-10",
-    endDate: "2023-06-15",
-    status: "Completed",
-    team: [
-      { name: "Alex Johnson", avatar: "/placeholder-user.jpg" },
-      { name: "Sarah Williams", avatar: "/placeholder-user.jpg" },
-    ],
-    earnings: { amount: 5200, currency: "USD" },
-    paymentMode: "Bank Transfer",
-    paymentId: "TXN-2023-001",
-    notes: "Client requested additional revisions. Final payment received.",
-    paymentHistory: [
-      {
-        date: "2023-05-15",
-        amount: 2600,
-        currency: "USD",
-        description: "Initial payment (50%)",
-        paymentMethod: "Bank Transfer",
-        transactionId: "TXN-2023-001-1",
-      },
-      {
-        date: "2023-06-20",
-        amount: 2600,
-        currency: "USD",
-        description: "Final payment (50%)",
-        paymentMethod: "Bank Transfer",
-        transactionId: "TXN-2023-001-2",
-      },
-    ],
-    earningsDistribution: "equal",
-  },
-  {
-    id: "PROJ-2345",
-    name: "Mobile App Development",
-    client: "TechStart Inc",
-    startDate: "2023-06-01",
-    endDate: "2023-09-30",
-    status: "In Progress",
-    team: [
-      { name: "Michael Brown", avatar: "/placeholder-user.jpg" },
-      { name: "Emily Davis", avatar: "/placeholder-user.jpg" },
-      { name: "David Wilson", avatar: "/placeholder-user.jpg" },
-    ],
-    earnings: { amount: 9500, currency: "GBP" },
-    paymentMode: "PayPal",
-    paymentId: "PP-2023-002",
-    notes: "Development in progress. Milestone 2 completed.",
-    paymentHistory: [
-      {
-        date: "2023-06-05",
-        amount: 3167,
-        currency: "GBP",
-        description: "Milestone 1 payment",
-        paymentMethod: "PayPal",
-        transactionId: "PP-2023-002-1",
-      },
-      {
-        date: "2023-07-15",
-        amount: 3167,
-        currency: "GBP",
-        description: "Milestone 2 payment",
-        paymentMethod: "PayPal",
-        transactionId: "PP-2023-002-2",
-      },
-    ],
-    earningsDistribution: "manual",
-    manualDistribution: {
-      "Michael Brown": 50,
-      "Emily Davis": 30,
-      "David Wilson": 20,
-    },
-  },
-  {
-    id: "PROJ-3456",
-    name: "Brand Identity",
-    client: "Green Foods",
-    startDate: "2023-07-15",
-    endDate: "2023-08-15",
-    status: "Completed",
-    team: [{ name: "Jessica Miller", avatar: "/placeholder-user.jpg" }],
-    earnings: { amount: 316540, currency: "INR" },
-    paymentMode: "Wire Transfer",
-    paymentId: "WT-2023-003",
-    notes: "Brand guidelines delivered. Client very satisfied.",
-    paymentHistory: [
-      {
-        date: "2023-08-20",
-        amount: 316540,
-        currency: "INR",
-        description: "Full payment on completion",
-        paymentMethod: "Wire Transfer",
-        transactionId: "WT-2023-003-1",
-      },
-    ],
-    earningsDistribution: "equal",
-  },
-]
+// No static data - all data will be fetched from the database
 
 interface ManualDistributionDialogProps {
   project: Project
@@ -186,12 +85,12 @@ interface ManualDistributionDialogProps {
 }
 
 function ManualDistributionDialog({ project, onSave }: ManualDistributionDialogProps) {
-  const [distribution, setDistribution] = useState(
-    project.manualDistribution || project.team.reduce((acc, member) => ({ ...acc, [member.name]: 0 }), {}),
+  const [distribution, setDistribution] = useState<{ [memberName: string]: number }>(
+    project.manualDistribution || project.team.reduce((acc: { [memberName: string]: number }, member) => ({ ...acc, [member.name]: 0 }), {}),
   )
   const [open, setOpen] = useState(false)
 
-  const totalPercentage = Object.values(distribution).reduce((sum, val) => sum + val, 0)
+  const totalPercentage = Object.values(distribution).reduce((sum: number, val: number) => sum + val, 0)
 
   const handleSave = () => {
     if (totalPercentage === 100) {
@@ -397,12 +296,12 @@ function ViewEarningsDialog({ project }: { project: Project }) {
             </CardHeader>
             <CardContent>
               <div className="space-y-2">
-                {project.team.map((member) => (
+                {(project.team || []).map((member) => (
                   <div key={member.name} className="flex justify-between items-center">
                     <span>{member.name}</span>
                     <span className="font-medium">
                       {project.earningsDistribution === "equal"
-                        ? `${(100 / project.team.length).toFixed(1)}%`
+                        ? `${(100 / (project.team || []).length).toFixed(1)}%`
                         : `${project.manualDistribution?.[member.name] || 0}%`}
                     </span>
                   </div>
@@ -416,8 +315,119 @@ function ViewEarningsDialog({ project }: { project: Project }) {
   )
 }
 
+function ProjectPaymentHistory({ project }: { project: Project }) {
+  const [transactions, setTransactions] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
+
+  const fetchTransactions = async () => {
+    try {
+      setLoading(true)
+      const response = await fetch('/api/payments', {
+        headers: {
+          'Authorization': 'Bearer dummy-token'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        // Filter transactions for this specific project
+        const projectTransactions = (data.payments || []).filter((t: any) => 
+          t.project === project.name || t.projectId === project.id
+        )
+        setTransactions(projectTransactions)
+      }
+    } catch (error) {
+      console.error('Failed to fetch transactions:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchTransactions()
+  }, [project.id])
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Payment History</CardTitle>
+        <CardDescription>Track all payments received for this project</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-4">
+          {loading ? (
+            <div className="text-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+              <p className="mt-2 text-sm">Loading transactions...</p>
+            </div>
+          ) : transactions.length > 0 ? (
+            transactions.map((transaction, index) => (
+              <div key={transaction.id || index} className="flex items-center justify-between p-4 border rounded-lg">
+                <div>
+                  <p className="font-medium">{transaction.description || `Transaction ${index + 1}`}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {new Date(transaction.date || transaction.createdAt || new Date()).toLocaleDateString()} • {transaction.method || transaction.paymentMode || 'N/A'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">ID: {transaction.transactionId}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">{formatCurrency(transaction.amount, transaction.currency || "USD")}</p>
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <div>{formatCurrency(convertCurrency(transaction.amount, transaction.currency || "USD", "USD"), "USD")}</div>
+                    <div>{formatCurrency(convertCurrency(transaction.amount, transaction.currency || "USD", "GBP"), "GBP")}</div>
+                    <div>{formatCurrency(convertCurrency(transaction.amount, transaction.currency || "USD", "INR"), "INR")}</div>
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <p>No payment history found for this project</p>
+              <p className="text-sm">Payments will appear here once they are added from the Financials page</p>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 function PaymentHistoryDialog({ project }: { project: Project }) {
   const [open, setOpen] = useState(false)
+  const [transactions, setTransactions] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
+
+  const fetchTransactions = async () => {
+    if (!open) return
+    
+    try {
+      setLoading(true)
+      const response = await fetch('/api/payments', {
+        headers: {
+          'Authorization': 'Bearer dummy-token'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        // Filter transactions for this specific project
+        const projectTransactions = (data.payments || []).filter((t: any) => 
+          t.project === project.name || t.projectId === project.id
+        )
+        setTransactions(projectTransactions)
+      }
+    } catch (error) {
+      console.error('Failed to fetch transactions:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (open) {
+      fetchTransactions()
+    }
+  }, [open])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -433,25 +443,37 @@ function PaymentHistoryDialog({ project }: { project: Project }) {
           <DialogDescription>Project ID: {project.id}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          {project.paymentHistory.map((payment, index) => (
-            <div key={index} className="flex items-center justify-between p-4 border rounded-lg">
-              <div>
-                <p className="font-medium">{payment.description}</p>
-                <p className="text-sm text-muted-foreground">
-                  {new Date(payment.date).toLocaleDateString()} • {payment.paymentMethod}
-                </p>
-                <p className="text-xs text-muted-foreground">ID: {payment.transactionId}</p>
-              </div>
-              <div className="text-right">
-                <p className="font-bold">{formatCurrency(payment.amount, payment.currency)}</p>
-                <div className="text-xs text-muted-foreground space-y-1">
-                  <div>{formatCurrency(convertCurrency(payment.amount, payment.currency, "USD"), "USD")}</div>
-                  <div>{formatCurrency(convertCurrency(payment.amount, payment.currency, "GBP"), "GBP")}</div>
-                  <div>{formatCurrency(convertCurrency(payment.amount, payment.currency, "INR"), "INR")}</div>
+          {loading ? (
+            <div className="text-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+              <p className="mt-2 text-sm">Loading transactions...</p>
+            </div>
+          ) : transactions.length > 0 ? (
+            transactions.map((transaction, index) => (
+              <div key={transaction.id || index} className="flex items-center justify-between p-4 border rounded-lg">
+                <div>
+                  <p className="font-medium">{transaction.description || `Transaction ${index + 1}`}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {new Date(transaction.date || transaction.createdAt || new Date()).toLocaleDateString()} • {transaction.method || transaction.paymentMode || 'N/A'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">ID: {transaction.transactionId}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">{formatCurrency(transaction.amount, transaction.currency || "USD")}</p>
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <div>{formatCurrency(convertCurrency(transaction.amount, transaction.currency || "USD", "USD"), "USD")}</div>
+                    <div>{formatCurrency(convertCurrency(transaction.amount, transaction.currency || "USD", "GBP"), "GBP")}</div>
+                    <div>{formatCurrency(convertCurrency(transaction.amount, transaction.currency || "USD", "INR"), "INR")}</div>
+                  </div>
                 </div>
               </div>
+            ))
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <p>No payment history found for this project</p>
+              <p className="text-sm">Payments will appear here once they are added from the Financials page</p>
             </div>
-          ))}
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -493,19 +515,41 @@ function ProjectDetailsDialog({
 }) {
   const [editMode, setEditMode] = useState(false)
   const [editedProject, setEditedProject] = useState(project)
+  const [currentProject, setCurrentProject] = useState(project)
 
-  const handleSave = () => {
-    onEdit(editedProject)
-    setEditMode(false)
-    toast({
-      title: "Project Updated",
-      description: "Project details have been saved successfully.",
-    })
+  // Update currentProject when project prop changes
+  useEffect(() => {
+    setCurrentProject(project)
+    setEditedProject(project)
+  }, [project])
+
+  const handleSave = async () => {
+    try {
+      await onEdit(editedProject)
+      // Update the current project with edited data immediately
+      setCurrentProject({ ...editedProject })
+      setEditMode(false)
+      toast({
+        title: "Project Updated",
+        description: "Project details have been saved successfully.",
+      })
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to update project",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const getTotalPercentage = () => {
+    if (!editedProject.manualDistribution) return 0
+    return Object.values(editedProject.manualDistribution).reduce((sum, val) => sum + (val || 0), 0)
   }
 
   const handleDelete = () => {
     if (confirm("Are you sure you want to delete this project?")) {
-      onDelete(project.id)
+      onDelete(currentProject.projectId)
       toast({
         title: "Project Deleted",
         description: "Project has been deleted successfully.",
@@ -525,7 +569,7 @@ function ProjectDetailsDialog({
       <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between">
-            Project Details: {project.name}
+            Project Details: {currentProject.name}
             <div className="flex space-x-2">
               <Button variant="outline" size="sm" onClick={() => setEditMode(!editMode)}>
                 <Edit className="h-4 w-4 mr-2" />
@@ -538,7 +582,7 @@ function ProjectDetailsDialog({
             </div>
           </DialogTitle>
           <DialogDescription>
-            Project ID: {project.id} • Comprehensive project information and payment tracking
+            Project ID: {currentProject.id} • Comprehensive project information and payment tracking
           </DialogDescription>
         </DialogHeader>
 
@@ -554,7 +598,7 @@ function ProjectDetailsDialog({
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Project ID</Label>
-                <p className="text-sm font-mono bg-muted p-2 rounded">{project.id}</p>
+                <p className="text-sm font-mono bg-muted p-2 rounded">{currentProject.id}</p>
               </div>
               <div className="space-y-2">
                 <Label>Project Name</Label>
@@ -564,7 +608,7 @@ function ProjectDetailsDialog({
                     onChange={(e) => setEditedProject({ ...editedProject, name: e.target.value })}
                   />
                 ) : (
-                  <p className="text-sm">{project.name}</p>
+                  <p className="text-sm">{currentProject.name}</p>
                 )}
               </div>
               <div className="space-y-2">
@@ -573,9 +617,10 @@ function ProjectDetailsDialog({
                   <Input
                     value={editedProject.client}
                     onChange={(e) => setEditedProject({ ...editedProject, client: e.target.value })}
+                    placeholder="Enter client name"
                   />
                 ) : (
-                  <p className="text-sm">{project.client}</p>
+                  <p className="text-sm">{currentProject.client}</p>
                 )}
               </div>
               <div className="space-y-2">
@@ -597,14 +642,14 @@ function ProjectDetailsDialog({
                 ) : (
                   <Badge
                     variant={
-                      project.status === "Completed"
+                      currentProject.status === "Completed"
                         ? "success"
-                        : project.status === "In Progress"
+                        : currentProject.status === "In Progress"
                           ? "default"
                           : "secondary"
                     }
                   >
-                    {project.status}
+                    {currentProject.status}
                   </Badge>
                 )}
               </div>
@@ -613,11 +658,11 @@ function ProjectDetailsDialog({
             <div className="grid grid-cols-3 gap-4">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-lg">Earnings ({project.earnings.currency})</CardTitle>
+                  <CardTitle className="text-lg">Earnings ({currentProject.earnings.currency})</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-2xl font-bold">
-                    {formatCurrency(project.earnings.amount, project.earnings.currency)}
+                    {formatCurrency(currentProject.earnings.amount, currentProject.earnings.currency)}
                   </p>
                 </CardContent>
               </Card>
@@ -627,7 +672,7 @@ function ProjectDetailsDialog({
                 </CardHeader>
                 <CardContent>
                   <p className="text-2xl font-bold">
-                    {formatCurrency(convertCurrency(project.earnings.amount, project.earnings.currency, "USD"), "USD")}
+                    {formatCurrency(convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "USD"), "USD")}
                   </p>
                 </CardContent>
               </Card>
@@ -637,7 +682,7 @@ function ProjectDetailsDialog({
                 </CardHeader>
                 <CardContent>
                   <p className="text-2xl font-bold">
-                    {formatCurrency(convertCurrency(project.earnings.amount, project.earnings.currency, "GBP"), "GBP")}
+                    {formatCurrency(convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "GBP"), "GBP")}
                   </p>
                 </CardContent>
               </Card>
@@ -653,37 +698,9 @@ function ProjectDetailsDialog({
             )}
           </TabsContent>
 
-          <TabsContent value="payments" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Payment History</CardTitle>
-                <CardDescription>Track all payments received for this project</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {project.paymentHistory.map((payment, index) => (
-                    <div key={index} className="flex items-center justify-between p-4 border rounded-lg">
-                      <div>
-                        <p className="font-medium">{payment.description}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {new Date(payment.date).toLocaleDateString()} • {payment.paymentMethod}
-                        </p>
-                        <p className="text-xs text-muted-foreground">ID: {payment.transactionId}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-bold">{formatCurrency(payment.amount, payment.currency)}</p>
-                        <div className="text-xs text-muted-foreground space-y-1">
-                          <div>{formatCurrency(convertCurrency(payment.amount, payment.currency, "USD"), "USD")}</div>
-                          <div>{formatCurrency(convertCurrency(payment.amount, payment.currency, "GBP"), "GBP")}</div>
-                          <div>{formatCurrency(convertCurrency(payment.amount, payment.currency, "INR"), "INR")}</div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
+                      <TabsContent value="payments" className="space-y-4">
+              <ProjectPaymentHistory project={currentProject} />
+            </TabsContent>
 
           <TabsContent value="team" className="space-y-4">
             <Card>
@@ -694,79 +711,193 @@ function ProjectDetailsDialog({
               <CardContent className="space-y-4">
                 <div className="flex items-center space-x-4">
                   <Label>Distribution Method:</Label>
-                  <Select
-                    value={project.earningsDistribution}
-                    onValueChange={(value) => console.log("Update distribution method:", value)}
-                  >
-                    <SelectTrigger className="w-48">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="equal">Equal Split</SelectItem>
-                      <SelectItem value="manual">Manual Distribution</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  {editMode ? (
+                    <Select
+                      value={editedProject.earningsDistribution}
+                      onValueChange={(value) => setEditedProject({ ...editedProject, earningsDistribution: value as "equal" | "manual" })}
+                    >
+                      <SelectTrigger className="w-48">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="equal">Equal Split</SelectItem>
+                        <SelectItem value="manual">Manual Distribution</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Select
+                      value={currentProject.earningsDistribution}
+                      onValueChange={(value) => console.log("Update distribution method:", value)}
+                      disabled
+                    >
+                      <SelectTrigger className="w-48">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="equal">Equal Split</SelectItem>
+                        <SelectItem value="manual">Manual Distribution</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
 
                 <div className="space-y-3">
-                  {project.team.map((member, index) => (
-                    <div key={index} className="flex items-center justify-between p-3 border rounded-lg">
-                      <div className="flex items-center space-x-3">
-                        <Avatar className="h-8 w-8">
-                          <AvatarImage src={member.avatar || "/placeholder.svg"} alt={member.name} />
-                          <AvatarFallback>
-                            {member.name
-                              .split(" ")
-                              .map((n) => n[0])
-                              .join("")}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="font-medium">{member.name}</span>
-                      </div>
-                      <div className="text-right">
-                        {project.earningsDistribution === "equal" ? (
-                          <div>
-                            <p className="font-bold">
-                              {formatCurrency(
-                                convertCurrency(project.earnings.amount, project.earnings.currency, "USD") /
-                                  project.team.length,
-                                "USD",
+                  {(currentProject.team || []).length > 0 ? (
+                    (currentProject.team || []).map((member, index) => (
+                      <div key={index} className="flex items-center justify-between p-3 border rounded-lg">
+                        <div className="flex items-center space-x-3">
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage src={member.avatar || "/placeholder.svg"} alt={member.name} />
+                            <AvatarFallback>
+                              {member.name
+                                .split(" ")
+                                .map((n) => n[0])
+                                .join("")}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="font-medium">{member.name}</span>
+                        </div>
+                        <div className="text-right">
+                          {editMode ? (
+                            // Edit mode - show input fields
+                            <div className="space-y-2">
+                              {editedProject.earningsDistribution === "equal" ? (
+                                <div>
+                                  <p className="font-bold">
+                                    {formatCurrency(
+                                      convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "USD") /
+                                        (currentProject.team || []).length,
+                                      "USD",
+                                    )}
+                                  </p>
+                                  <div className="text-xs text-muted-foreground">
+                                    <div>
+                                      {formatCurrency(
+                                        convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "GBP") /
+                                          (currentProject.team || []).length,
+                                        "GBP",
+                                      )}
+                                    </div>
+                                    <div>
+                                      {formatCurrency(
+                                        convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "INR") /
+                                          (currentProject.team || []).length,
+                                        "INR",
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="flex items-center space-x-2">
+                                  <Input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    className="w-20"
+                                    placeholder="0"
+                                    value={editedProject.manualDistribution?.[member.name] || 0}
+                                    onChange={(e) => {
+                                      const percentage = Number(e.target.value)
+                                      setEditedProject({
+                                        ...editedProject,
+                                        manualDistribution: {
+                                          ...editedProject.manualDistribution,
+                                          [member.name]: percentage
+                                        }
+                                      })
+                                    }}
+                                  />
+                                  <span className="text-sm">%</span>
+                                </div>
                               )}
-                            </p>
-                            <div className="text-xs text-muted-foreground">
-                              <div>
-                                {formatCurrency(
-                                  convertCurrency(project.earnings.amount, project.earnings.currency, "GBP") /
-                                    project.team.length,
-                                  "GBP",
-                                )}
-                              </div>
-                              <div>
-                                {formatCurrency(
-                                  convertCurrency(project.earnings.amount, project.earnings.currency, "INR") /
-                                    project.team.length,
-                                  "INR",
-                                )}
-                              </div>
                             </div>
-                          </div>
-                        ) : (
-                          <div>
-                            <p className="font-bold">{project.manualDistribution?.[member.name] || 0}%</p>
-                            <div className="text-xs text-muted-foreground">
-                              <div>
-                                {formatCurrency(
-                                  convertCurrency(project.earnings.amount, project.earnings.currency, "USD") *
-                                    ((project.manualDistribution?.[member.name] || 0) / 100),
-                                  "USD",
-                                )}
-                              </div>
+                          ) : (
+                            // View mode - show calculated values
+                            <div>
+                              {currentProject.earningsDistribution === "equal" ? (
+                                <div>
+                                  <p className="font-bold">
+                                    {formatCurrency(
+                                      convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "USD") /
+                                        (currentProject.team || []).length,
+                                      "USD",
+                                    )}
+                                  </p>
+                                  <div className="text-xs text-muted-foreground">
+                                    <div>
+                                      {formatCurrency(
+                                        convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "GBP") /
+                                          (currentProject.team || []).length,
+                                        "GBP",
+                                      )}
+                                    </div>
+                                    <div>
+                                      {formatCurrency(
+                                        convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "INR") /
+                                          (currentProject.team || []).length,
+                                        "INR",
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div>
+                                  <p className="font-bold">{currentProject.manualDistribution?.[member.name] || 0}%</p>
+                                  <div className="text-xs text-muted-foreground">
+                                    <div>
+                                      {formatCurrency(
+                                        convertCurrency(currentProject.earnings.amount, currentProject.earnings.currency, "USD") *
+                                          ((currentProject.manualDistribution?.[member.name] || 0) / 100),
+                                        "USD",
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-8">
+                      <p className="text-muted-foreground">No team members assigned to this project.</p>
+                    </div>
+                  )}
+                  
+                  {/* Manual Distribution Validation */}
+                  {editMode && editedProject.earningsDistribution === "manual" && (
+                    <div className="mt-4 p-4 border rounded-lg bg-muted/50">
+                      <div className="flex items-center justify-between mb-2">
+                        <Label className="text-sm font-medium">Distribution Validation</Label>
+                        <div className="text-sm">
+                          Total: <span className={`font-bold ${getTotalPercentage() === 100 ? 'text-green-600' : 'text-red-600'}`}>
+                            {getTotalPercentage()}%
+                          </span>
+                        </div>
+                      </div>
+                      {getTotalPercentage() !== 100 && (
+                        <p className="text-xs text-red-600 mb-2">
+                          Manual distribution percentages must total exactly 100%
+                        </p>
+                      )}
+                      <div className="flex justify-end">
+                        <Button 
+                          size="sm" 
+                          disabled={getTotalPercentage() !== 100}
+                          onClick={() => {
+                            // Update the editedProject with the current manual distribution
+                            setEditedProject({
+                              ...editedProject,
+                              manualDistribution: editedProject.manualDistribution || {}
+                            })
+                          }}
+                        >
+                          Validate Distribution
+                        </Button>
                       </div>
                     </div>
-                  ))}
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -902,19 +1033,106 @@ const columns: ColumnDef<Project>[] = [
     cell: ({ row }) => {
       const project = row.original
 
-      const handleEdit = (editedProject: Project) => {
-        console.log("Editing project:", editedProject)
-        // Here you would update the project in your data store
+      const handleEdit = async (editedProject: Project) => {
+        try {
+          // Transform the data to match API expectations
+          const apiData = {
+            ...editedProject,
+            clientId: editedProject.client, // Convert client name to clientId
+            // Remove fields that don't exist in API schema
+            client: undefined,
+            team: undefined,
+            paymentHistory: undefined,
+            earnings: undefined
+          }
+          
+          const response = await fetch(`/api/projects/${editedProject.projectId}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer dummy-token'
+            },
+            body: JSON.stringify(apiData)
+          })
+          
+          if (response.ok) {
+            toast({
+              title: "Success",
+              description: "Project updated successfully",
+            })
+            // Refresh the projects list
+            fetchProjects()
+          } else {
+            throw new Error('Failed to update project')
+          }
+        } catch (error) {
+          toast({
+            title: "Error",
+            description: error instanceof Error ? error.message : "Failed to update project",
+            variant: "destructive",
+          })
+        }
       }
 
-      const handleDelete = (projectId: string) => {
-        console.log("Deleting project:", projectId)
-        // Here you would remove the project from your data store
+      const handleDelete = async (projectId: string) => {
+        try {
+          const response = await fetch(`/api/projects/${projectId}`, {
+            method: 'DELETE',
+            headers: {
+              'Authorization': 'Bearer dummy-token'
+            }
+          })
+          
+          if (response.ok) {
+            toast({
+              title: "Success",
+              description: "Project deleted successfully",
+            })
+            // Refresh the projects list
+            fetchProjects()
+          } else {
+            throw new Error('Failed to delete project')
+          }
+        } catch (error) {
+          toast({
+            title: "Error",
+            description: error instanceof Error ? error.message : "Failed to delete project",
+            variant: "destructive",
+          })
+        }
       }
 
-      const handleManualDistribution = (distribution: { [memberName: string]: number }) => {
-        console.log("Updating distribution:", distribution)
-        // Here you would update the project's manual distribution
+      const handleManualDistribution = async (distribution: { [memberName: string]: number }) => {
+        try {
+          const response = await fetch(`/api/projects/${project.projectId}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer dummy-token'
+            },
+            body: JSON.stringify({
+              ...project,
+              manualDistribution: distribution
+            })
+          })
+          
+          if (response.ok) {
+            toast({
+              title: "Success",
+              description: "Manual distribution updated successfully",
+            })
+            // Refresh the projects list
+            fetchProjects()
+          } else {
+            throw new Error('Failed to update distribution')
+          }
+        } catch (error) {
+          toast({
+            title: "Error",
+            description: error instanceof Error ? error.message : "Failed to update distribution",
+            variant: "destructive",
+          })
+        }
       }
 
       const handleCopyId = () => {
@@ -967,17 +1185,47 @@ interface ProjectsTableProps {
 export default function ProjectsTable({ statusFilter }: ProjectsTableProps) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
+  const [projects, setProjects] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Fetch projects from API
+  useEffect(() => {
+    fetchProjects()
+  }, [statusFilter])
+
+  const fetchProjects = async () => {
+    try {
+      setLoading(true)
+      const response = await fetch('/api/projects', {
+        headers: {
+          'Authorization': 'Bearer dummy-token'
+        }
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to fetch projects')
+      }
+      
+      const data = await response.json()
+      setProjects(data.projects || [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch projects')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   // Filter data based on status if provided
   const filteredData =
     statusFilter && statusFilter !== "all"
-      ? data.filter((project) => {
+      ? projects.filter((project) => {
           if (statusFilter === "not-started") return project.status === "Not Started"
           if (statusFilter === "in-progress") return project.status === "In Progress"
           if (statusFilter === "completed") return project.status === "Completed"
           return true
         })
-      : data
+      : projects
 
   const table = useReactTable({
     data: filteredData,
@@ -993,6 +1241,38 @@ export default function ProjectsTable({ statusFilter }: ProjectsTableProps) {
       columnFilters,
     },
   })
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+          <p className="mt-2 text-sm">Loading projects...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <div className="text-center">
+          <div className="text-red-500 text-4xl mb-2">⚠️</div>
+          <h3 className="text-lg font-semibold mb-2">Error Loading Projects</h3>
+          <p className="text-gray-600 mb-4">{error}</p>
+          <Button onClick={fetchProjects}>Retry</Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (projects.length === 0) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-muted-foreground">No projects found</p>
+      </div>
+    )
+  }
 
   return (
     <div>

@@ -3,27 +3,54 @@ import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/auth"
 import { z } from "zod"
 
+// Helper function to map frontend status to database enum
+function mapStatusToEnum(status: string): string {
+  const statusMap: { [key: string]: string } = {
+    "Not Started": "PLANNING",
+    "In Progress": "IN_PROGRESS",
+    "On Hold": "ON_HOLD",
+    "Completed": "COMPLETED",
+    "Cancelled": "CANCELLED"
+  }
+  return statusMap[status] || status
+}
+
+// Helper function to map database enum to frontend status
+function mapEnumToStatus(status: string): string {
+  const statusMap: { [key: string]: string } = {
+    "PLANNING": "Not Started",
+    "IN_PROGRESS": "In Progress",
+    "ON_HOLD": "On Hold",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled"
+  }
+  return statusMap[status] || status
+}
+
 const updateProjectSchema = z.object({
   name: z.string().min(1).optional(),
   description: z.string().optional(),
   clientId: z.string().optional(),
-  status: z.enum(["PLANNING", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELLED"]).optional(),
-  priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
+  status: z.string().optional(),
+  priority: z.string().optional(),
   budget: z.number().optional(),
   currency: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  deadline: z.string().optional(),
-  paymentMode: z.enum(["BANK_TRANSFER", "PAYPAL", "WIRE_TRANSFER", "CRYPTO", "CHECK"]).optional(),
-  distributionType: z.enum(["EQUAL", "MANUAL", "HOURLY"]).optional(),
+  startDate: z.string().nullable().optional(),
+  endDate: z.string().nullable().optional(),
+  deadline: z.string().nullable().optional(),
+  paymentMode: z.string().optional(),
+  distributionType: z.string().optional(),
+  earningsDistribution: z.string().optional(),
+  manualDistribution: z.record(z.number()).optional(),
 })
 
 export const GET = requireAuth(async (request: NextRequest, { params }: { params: { id: string } }, user: any) => {
   try {
-    const projectId = params.id
+    const projectDisplayId = params.id // This is the display ID like "PRJ-001"
+    console.log("GET: Looking for project with projectId:", projectDisplayId)
 
     const project = await prisma.project.findUnique({
-      where: { id: projectId },
+      where: { projectId: projectDisplayId },
       include: {
         client: true,
         creator: {
@@ -90,7 +117,16 @@ export const GET = requireAuth(async (request: NextRequest, { params }: { params
       return NextResponse.json({ error: "Project not found" }, { status: 404 })
     }
 
-    return NextResponse.json(project)
+    // Convert database enum values to frontend display values
+    const transformedProject = {
+      ...project,
+      status: mapEnumToStatus(project.status),
+      priority: project.priority?.toLowerCase().replace('_', ' '),
+      paymentMode: project.paymentMode?.toLowerCase().replace('_', ' '),
+      distributionType: project.distributionType?.toLowerCase().replace('_', ' ')
+    }
+
+    return NextResponse.json(transformedProject)
   } catch (error) {
     console.error("Get project error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
@@ -99,18 +135,41 @@ export const GET = requireAuth(async (request: NextRequest, { params }: { params
 
 export const PUT = requireAuth(async (request: NextRequest, { params }: { params: { id: string } }, user: any) => {
   try {
-    const projectId = params.id
+    const projectDisplayId = params.id // This is the display ID like "PRJ-001"
+    console.log("Looking for project with projectId:", projectDisplayId)
+    
     const body = await request.json()
     const data = updateProjectSchema.parse(body)
 
+    // First find the project by projectId to get the actual database id
+    const existingProject = await prisma.project.findUnique({
+      where: { projectId: projectDisplayId }
+    })
+
+    console.log("Found project:", existingProject ? "Yes" : "No")
+    if (existingProject) {
+      console.log("Project ID:", existingProject.id, "ProjectId:", existingProject.projectId)
+    }
+
+    if (!existingProject) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 })
+    }
+
     const updatedProject = await prisma.project.update({
-      where: { id: projectId },
+      where: { id: existingProject.id },
       data: {
         ...data,
-        startDate: data.startDate ? new Date(data.startDate) : undefined,
-        endDate: data.endDate ? new Date(data.endDate) : undefined,
-        deadline: data.deadline ? new Date(data.deadline) : undefined,
-        completedAt: data.status === "COMPLETED" ? new Date() : undefined,
+        status: data.status ? mapStatusToEnum(data.status) : undefined,
+        priority: data.priority ? data.priority.toUpperCase().replace(' ', '_') : undefined,
+        paymentMode: data.paymentMode ? data.paymentMode.toUpperCase().replace(' ', '_') : undefined,
+        distributionType: data.distributionType ? data.distributionType.toUpperCase().replace(' ', '_') : undefined,
+        startDate: data.startDate ? new Date(data.startDate) : null,
+        endDate: data.endDate ? new Date(data.endDate) : null,
+        deadline: data.deadline ? new Date(data.deadline) : null,
+        completedAt: data.status === "Completed" ? new Date() : undefined,
+        // Handle earnings distribution fields
+        earningsDistribution: data.earningsDistribution,
+        manualDistribution: data.manualDistribution,
       },
       include: {
         client: true,
@@ -146,11 +205,20 @@ export const PUT = requireAuth(async (request: NextRequest, { params }: { params
 
 export const DELETE = requireAuth(async (request: NextRequest, { params }: { params: { id: string } }, user: any) => {
   try {
-    const projectId = params.id
+    const projectDisplayId = params.id // This is the display ID like "PRJ-001"
+
+    // First find the project by projectId to get the actual database id
+    const existingProject = await prisma.project.findUnique({
+      where: { projectId: projectDisplayId }
+    })
+
+    if (!existingProject) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 })
+    }
 
     // Soft delete by setting isActive to false
     await prisma.project.update({
-      where: { id: projectId },
+      where: { id: existingProject.id },
       data: { isActive: false },
     })
 

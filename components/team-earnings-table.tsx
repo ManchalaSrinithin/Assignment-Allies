@@ -17,57 +17,7 @@ type TeamMember = {
   lastPayment: string
 }
 
-// Sample data
-const data: TeamMember[] = [
-  {
-    id: "TM-001",
-    name: "Alex Johnson",
-    avatar: "/placeholder-user.jpg",
-    projects: 8,
-    earnings: 15200,
-    lastPayment: "2023-09-15",
-  },
-  {
-    id: "TM-002",
-    name: "Sarah Williams",
-    avatar: "/placeholder-user.jpg",
-    projects: 6,
-    earnings: 12800,
-    lastPayment: "2023-09-10",
-  },
-  {
-    id: "TM-003",
-    name: "Michael Brown",
-    avatar: "/placeholder-user.jpg",
-    projects: 10,
-    earnings: 18500,
-    lastPayment: "2023-09-20",
-  },
-  {
-    id: "TM-004",
-    name: "Emily Davis",
-    avatar: "/placeholder-user.jpg",
-    projects: 5,
-    earnings: 9300,
-    lastPayment: "2023-09-05",
-  },
-  {
-    id: "TM-005",
-    name: "David Wilson",
-    avatar: "/placeholder-user.jpg",
-    projects: 7,
-    earnings: 14200,
-    lastPayment: "2023-09-18",
-  },
-  {
-    id: "TM-006",
-    name: "Jessica Miller",
-    avatar: "/placeholder-user.jpg",
-    projects: 4,
-    earnings: 8500,
-    lastPayment: "2023-09-12",
-  },
-]
+// No static data - data will be passed as props from parent component
 
 // Define the columns
 const columns: ColumnDef<TeamMember>[] = [
@@ -133,12 +83,25 @@ const columns: ColumnDef<TeamMember>[] = [
   },
 ]
 
-export default function TeamEarningsTable() {
+interface TeamEarningsTableProps {
+  data?: TeamMember[]
+}
+
+export default function TeamEarningsTable({ data = [] }: TeamEarningsTableProps) {
   const table = useReactTable({
     data,
     columns,
     getCoreRowModel: getCoreRowModel(),
   })
+
+  // If no data, show empty state
+  if (!data || data.length === 0) {
+    return (
+      <div className="rounded-md border p-8 text-center text-muted-foreground">
+        <p>No team earnings data available</p>
+      </div>
+    )
+  }
 
   return (
     <div className="rounded-md border">

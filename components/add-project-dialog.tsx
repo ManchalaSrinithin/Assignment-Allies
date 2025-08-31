@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { CalendarIcon } from "lucide-react"
 import { format } from "date-fns"
 
@@ -22,26 +22,22 @@ import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 import { convertCurrency, formatCurrency, type Currency } from "@/lib/currency"
+import { toast } from "@/hooks/use-toast"
 
 interface AddProjectDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-const teamMembers = [
-  { id: "1", name: "Alex Johnson" },
-  { id: "2", name: "Sarah Williams" },
-  { id: "3", name: "Michael Brown" },
-  { id: "4", name: "Emily Davis" },
-  { id: "5", name: "David Wilson" },
-  { id: "6", name: "Jessica Miller" },
-]
+// Team members will be fetched from the database
 
 export function AddProjectDialog({ open, onOpenChange }: AddProjectDialogProps) {
   const [startDate, setStartDate] = useState<Date>()
   const [endDate, setEndDate] = useState<Date>()
   const [selectedTeam, setSelectedTeam] = useState<string[]>([])
   const [manualDistribution, setManualDistribution] = useState<{ [key: string]: number }>({})
+  const [teamMembers, setTeamMembers] = useState<{ id: string; name: string }[]>([])
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([])
 
   const [formData, setFormData] = useState({
     name: "",
@@ -54,6 +50,40 @@ export function AddProjectDialog({ open, onOpenChange }: AddProjectDialogProps) 
     notes: "",
     earningsDistribution: "equal",
   })
+
+  // Fetch team members and clients from database
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [teamResponse, clientsResponse] = await Promise.all([
+          fetch('/api/users', {
+            headers: { 'Authorization': 'Bearer dummy-token' }
+          }),
+          fetch('/api/clients', {
+            headers: { 'Authorization': 'Bearer dummy-token' }
+          })
+        ])
+
+        if (teamResponse.ok) {
+          const teamData = await teamResponse.json()
+          setTeamMembers(teamData.users || [])
+        }
+
+        if (clientsResponse.ok) {
+          const clientsData = await clientsResponse.json()
+          setClients(clientsData.clients || [])
+        }
+      } catch (error) {
+        console.error('Failed to fetch data:', error)
+      }
+    }
+
+    if (open) {
+      fetchData()
+    }
+  }, [open])
+
+
 
   const handleTeamMemberToggle = (memberId: string) => {
     setSelectedTeam((prev) => (prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]))
@@ -70,42 +100,84 @@ export function AddProjectDialog({ open, onOpenChange }: AddProjectDialogProps) 
     return Object.values(manualDistribution).reduce((sum, val) => sum + val, 0)
   }
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (formData.earningsDistribution === "manual" && getTotalPercentage() !== 100) {
-      alert("Manual distribution percentages must total 100%")
+      toast({
+        title: "Error",
+        description: "Manual distribution percentages must total 100%",
+        variant: "destructive",
+      })
       return
     }
 
-    const projectData = {
-      ...formData,
-      startDate,
-      endDate,
-      team: selectedTeam.map((id) => teamMembers.find((m) => m.id === id)?.name).filter(Boolean),
-      earningsUSD: convertCurrency(Number.parseFloat(formData.earnings), formData.currency, "USD"),
-      earningsGBP: convertCurrency(Number.parseFloat(formData.earnings), formData.currency, "GBP"),
-      earningsINR: convertCurrency(Number.parseFloat(formData.earnings), formData.currency, "INR"),
-      manualDistribution: formData.earningsDistribution === "manual" ? manualDistribution : undefined,
+    if (!formData.name || !formData.client || !formData.status) {
+      toast({
+        title: "Error",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      })
+      return
     }
 
-    console.log("Creating project:", projectData)
-    onOpenChange(false)
+    try {
+      const projectData = {
+        name: formData.name,
+        description: formData.notes,
+        clientId: formData.client, // This should be a client ID, not name
+        status: formData.status,
+        budget: Number.parseFloat(formData.earnings),
+        currency: formData.currency,
+        startDate: startDate?.toISOString(),
+        endDate: endDate?.toISOString(),
+        priority: "MEDIUM",
+        paymentMode: formData.paymentMode || "BANK TRANSFER",
+        distributionType: formData.earningsDistribution === "manual" ? "MANUAL" : "EQUAL",
+        memberIds: selectedTeam,
+      }
 
-    // Reset form
-    setFormData({
-      name: "",
-      client: "",
-      status: "",
-      earnings: "",
-      currency: "USD",
-      paymentMode: "",
-      paymentId: "",
-      notes: "",
-      earningsDistribution: "equal",
-    })
-    setStartDate(undefined)
-    setEndDate(undefined)
-    setSelectedTeam([])
-    setManualDistribution({})
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer dummy-token",
+        },
+        body: JSON.stringify(projectData),
+      })
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Project created successfully",
+        })
+        onOpenChange(false)
+
+        // Reset form
+        setFormData({
+          name: "",
+          client: "",
+          status: "",
+          earnings: "",
+          currency: "USD",
+          paymentMode: "",
+          paymentId: "",
+          notes: "",
+          earningsDistribution: "equal",
+        })
+        setStartDate(undefined)
+        setEndDate(undefined)
+        setSelectedTeam([])
+        setManualDistribution({})
+      } else {
+        const errorData = await response.json()
+        throw new Error(errorData.error || "Failed to create project")
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to create project",
+        variant: "destructive",
+      })
+    }
   }
 
   return (
@@ -133,13 +205,18 @@ export function AddProjectDialog({ open, onOpenChange }: AddProjectDialogProps) 
             <Label htmlFor="client" className="text-right">
               Client
             </Label>
-            <Input
-              id="client"
-              placeholder="Enter client name"
-              className="col-span-3"
-              value={formData.client}
-              onChange={(e) => setFormData({ ...formData, client: e.target.value })}
-            />
+            <Select value={formData.client} onValueChange={(value) => setFormData({ ...formData, client: value })}>
+              <SelectTrigger id="client" className="col-span-3">
+                <SelectValue placeholder="Select client" />
+              </SelectTrigger>
+              <SelectContent>
+                {clients.map((client) => (
+                  <SelectItem key={client.id} value={client.id}>
+                    {client.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="grid grid-cols-4 items-center gap-4">
@@ -151,9 +228,11 @@ export function AddProjectDialog({ open, onOpenChange }: AddProjectDialogProps) 
                 <SelectValue placeholder="Select status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="not-started">Not Started</SelectItem>
-                <SelectItem value="in-progress">In Progress</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="Not Started">Not Started</SelectItem>
+                <SelectItem value="In Progress">In Progress</SelectItem>
+                <SelectItem value="On Hold">On Hold</SelectItem>
+                <SelectItem value="Completed">Completed</SelectItem>
+                <SelectItem value="Cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
           </div>

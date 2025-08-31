@@ -4,19 +4,18 @@ import { requireAuth } from "@/lib/auth"
 import { z } from "zod"
 
 const updateUserSchema = z.object({
-  firstName: z.string().min(1).optional(),
-  lastName: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
   email: z.string().email().optional(),
-  role: z.enum(["ADMIN", "MANAGER", "MEMBER"]).optional(),
-  department: z.string().optional(),
-  position: z.string().optional(),
-  salary: z.number().optional(),
-  hourlyRate: z.number().optional(),
+  phone: z.string().optional(),
+  role: z.string().optional(),
+  location: z.string().optional(),
   birthday: z.string().optional(),
-  emergencyContact: z.string().optional(),
-  emergencyPhone: z.string().optional(),
-  isActive: z.boolean().optional(),
-  preferredCurrency: z.string().optional(),
+  skills: z.array(z.string()).optional(),
+  emergencyContact: z.object({
+    name: z.string().optional(),
+    phone: z.string().optional(),
+    relationship: z.string().optional(),
+  }).optional(),
 })
 
 export const GET = requireAuth(async (request: NextRequest, { params }: { params: { id: string } }, user: any) => {
@@ -81,11 +80,45 @@ export const PUT = requireAuth(async (request: NextRequest, { params }: { params
     const body = await request.json()
     const data = updateUserSchema.parse(body)
 
+    // Handle the case where we're updating a default user (create a new one)
+    if (userId === "default") {
+      const newUser = await prisma.user.create({
+        data: {
+          firstName: data.name?.split(' ')[0] || 'Admin',
+          lastName: data.name?.split(' ').slice(1).join(' ') || 'User',
+          email: data.email || 'admin@assignmentallies.com',
+
+          position: data.role,
+
+          birthday: data.birthday ? new Date(data.birthday) : null,
+          emergencyContact: data.emergencyContact?.name,
+          emergencyPhone: data.emergencyContact?.phone,
+          isActive: true,
+          supabaseId: `temp_${Date.now()}`,
+        },
+        include: {
+          skills: {
+            include: {
+              skill: true,
+            },
+          },
+        },
+      })
+      return NextResponse.json(newUser)
+    }
+
     const updatedUser = await prisma.user.update({
       where: { id: userId },
       data: {
-        ...data,
+        firstName: data.name?.split(' ')[0],
+        lastName: data.name?.split(' ').slice(1).join(' '),
+        email: data.email,
+
+        position: data.role,
+
         birthday: data.birthday ? new Date(data.birthday) : undefined,
+        emergencyContact: data.emergencyContact?.name,
+        emergencyPhone: data.emergencyContact?.phone,
       },
       include: {
         skills: {
@@ -107,10 +140,13 @@ export const DELETE = requireAuth(async (request: NextRequest, { params }: { par
   try {
     const userId = params.id
 
-    // Soft delete by setting isActive to false
-    const deletedUser = await prisma.user.update({
+    // Don't allow deletion of default user
+    if (userId === "default") {
+      return NextResponse.json({ error: "Cannot delete default user" }, { status: 400 })
+    }
+
+    const deletedUser = await prisma.user.delete({
       where: { id: userId },
-      data: { isActive: false },
     })
 
     return NextResponse.json({ message: "User deleted successfully" })

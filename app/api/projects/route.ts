@@ -3,18 +3,43 @@ import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/auth"
 import { z } from "zod"
 
+// Helper function to map frontend status to database enum
+function mapStatusToEnum(status: string): string {
+  const statusMap: { [key: string]: string } = {
+    "Not Started": "PLANNING",
+    "In Progress": "IN_PROGRESS",
+    "On Hold": "ON_HOLD",
+    "Completed": "COMPLETED",
+    "Cancelled": "CANCELLED"
+  }
+  return statusMap[status] || status
+}
+
+// Helper function to map database enum to frontend status
+function mapEnumToStatus(status: string): string {
+  const statusMap: { [key: string]: string } = {
+    "PLANNING": "Not Started",
+    "IN_PROGRESS": "In Progress",
+    "ON_HOLD": "On Hold",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled"
+  }
+  return statusMap[status] || status
+}
+
 const createProjectSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
   clientId: z.string(),
+  status: z.string().default("Not Started"),
   budget: z.number().optional(),
   currency: z.string().default("USD"),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   deadline: z.string().optional(),
-  priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).default("MEDIUM"),
-  paymentMode: z.enum(["BANK_TRANSFER", "PAYPAL", "WIRE_TRANSFER", "CRYPTO", "CHECK"]).default("BANK_TRANSFER"),
-  distributionType: z.enum(["EQUAL", "MANUAL", "HOURLY"]).default("EQUAL"),
+  priority: z.string().default("MEDIUM"),
+  paymentMode: z.string().default("BANK_TRANSFER"),
+  distributionType: z.string().default("EQUAL"),
   memberIds: z.array(z.string()).optional(),
 })
 
@@ -102,8 +127,46 @@ export const GET = requireAuth(async (request: NextRequest, context: any, user: 
       prisma.project.count({ where }),
     ])
 
+    // Transform projects to match frontend expectations
+    const transformedProjects = projects.map(project => ({
+      id: project.projectId, // Use projectId as the display ID
+      projectId: project.projectId,
+      name: project.name,
+      description: project.description,
+      status: mapEnumToStatus(project.status),
+      priority: project.priority?.toLowerCase().replace('_', ' '),
+      budget: project.budget ? Number(project.budget) : null,
+      currency: project.currency,
+      startDate: project.startDate,
+      endDate: project.endDate,
+      deadline: project.deadline,
+      completedAt: project.completedAt,
+      paymentMode: project.paymentMode?.toLowerCase().replace('_', ' '),
+      distributionType: project.distributionType?.toLowerCase().replace('_', ' '),
+      isActive: project.isActive,
+      createdAt: project.createdAt,
+      updatedAt: project.updatedAt,
+      client: project.client.name, // Extract client name
+      creator: project.creator,
+      team: project.members.map(member => ({
+        id: member.user.id,
+        name: `${member.user.firstName} ${member.user.lastName}`,
+        avatar: member.user.avatar,
+        role: member.role,
+        allocation: member.allocation ? Number(member.allocation) : null,
+        hourlyRate: member.hourlyRate ? Number(member.hourlyRate) : null,
+      })),
+      payments: project.payments,
+      earnings: project.earnings.length > 0 ? {
+        amount: Number(project.earnings[0].amount),
+        currency: project.earnings[0].currency,
+      } : null,
+      notes: project.notes,
+      _count: project._count,
+    }))
+
     return NextResponse.json({
-      projects,
+      projects: transformedProjects,
       pagination: {
         page,
         limit,
@@ -131,6 +194,10 @@ export const POST = requireAuth(async (request: NextRequest, context: any, user:
         ...data,
         projectId,
         creatorId: user.id,
+        status: mapStatusToEnum(data.status),
+        priority: data.priority?.toUpperCase().replace(' ', '_'),
+        paymentMode: data.paymentMode?.toUpperCase().replace(' ', '_'),
+        distributionType: data.distributionType?.toUpperCase().replace(' ', '_'),
         startDate: data.startDate ? new Date(data.startDate) : null,
         endDate: data.endDate ? new Date(data.endDate) : null,
         deadline: data.deadline ? new Date(data.deadline) : null,

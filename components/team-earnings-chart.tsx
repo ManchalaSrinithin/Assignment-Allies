@@ -3,17 +3,17 @@
 import { Cell, Pie, PieChart as RechartsPieChart } from "recharts"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 
-// Sample data for team earnings
-const data = [
-  { name: "Alex Johnson", value: 15200, color: "#3b82f6" },
-  { name: "Sarah Williams", value: 12800, color: "#10b981" },
-  { name: "Michael Brown", value: 18500, color: "#6366f1" },
-  { name: "Emily Davis", value: 9300, color: "#f59e0b" },
-  { name: "David Wilson", value: 14200, color: "#ec4899" },
-  { name: "Jessica Miller", value: 8500, color: "#8b5cf6" },
-]
+interface TeamEarningsData {
+  name: string
+  value: number
+  color: string
+}
 
-export default function TeamEarningsChart() {
+interface TeamEarningsChartProps {
+  data?: TeamEarningsData[]
+}
+
+export default function TeamEarningsChart({ data = [] }: TeamEarningsChartProps) {
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -21,6 +21,17 @@ export default function TeamEarningsChart() {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(value)
+  }
+
+  // If no data, show empty state
+  if (!data || data.length === 0) {
+    return (
+      <ChartContainer>
+        <div className="flex items-center justify-center h-64 text-muted-foreground">
+          <p>No team earnings data available</p>
+        </div>
+      </ChartContainer>
+    )
   }
 
   return (

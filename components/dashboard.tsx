@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Calendar, DollarSign, Home, LineChart, Plus, Search, Settings, Users, Moon, Sun } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -28,79 +28,73 @@ import TeamPage from "@/components/team-page"
 import SettingsPage from "@/components/settings-page"
 import { convertCurrency, formatCurrency, type Currency } from "@/lib/currency"
 
-// Sample data with filtering capability
-const sampleProjects = [
-  {
-    id: "PROJ-1234",
-    name: "Website Redesign",
-    client: "Acme Corp",
-    status: "Completed" as const,
-    earnings: { amount: 5200, currency: "USD" as Currency },
-  },
-  {
-    id: "PROJ-2345",
-    name: "Mobile App Development",
-    client: "TechStart Inc",
-    status: "In Progress" as const,
-    earnings: { amount: 12000, currency: "USD" as Currency },
-  },
-  {
-    id: "PROJ-3456",
-    name: "Brand Identity",
-    client: "Green Foods",
-    status: "Completed" as const,
-    earnings: { amount: 3800, currency: "USD" as Currency },
-  },
-  {
-    id: "PROJ-4567",
-    name: "E-commerce Platform",
-    client: "Fashion Forward",
-    status: "In Progress" as const,
-    earnings: { amount: 18500, currency: "USD" as Currency },
-  },
-  {
-    id: "PROJ-5678",
-    name: "Marketing Campaign",
-    client: "Local Business",
-    status: "Not Started" as const,
-    earnings: { amount: 7500, currency: "USD" as Currency },
-  },
-]
-
-// Get unique clients
-const getUniqueClients = (projects: typeof sampleProjects) => {
-  return [...new Set(projects.map((p) => p.client))].length
-}
-
 export default function Dashboard() {
   const [isAddProjectOpen, setIsAddProjectOpen] = useState(false)
   const [activeTab, setActiveTab] = useState("overview")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [dashboardData, setDashboardData] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const { theme, setTheme } = useTheme()
+
+  // Fetch dashboard data
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const response = await fetch('/api/analytics/overview', {
+          headers: {
+            'Authorization': 'Bearer dummy-token'
+          }
+        })
+        
+        if (!response.ok) {
+          throw new Error('Failed to fetch dashboard data')
+        }
+        
+        const data = await response.json()
+        setDashboardData(data)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch data')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDashboardData()
+  }, [])
 
   const toggleTheme = () => {
     setTheme(theme === "dark" ? "light" : "dark")
   }
 
-  // Filter projects based on status
-  const filteredProjects =
-    statusFilter === "all"
-      ? sampleProjects
-      : sampleProjects.filter((project) => {
-          if (statusFilter === "not-started") return project.status === "Not Started"
-          if (statusFilter === "in-progress") return project.status === "In Progress"
-          if (statusFilter === "completed") return project.status === "Completed"
-          return true
-        })
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-lg">Loading dashboard...</p>
+        </div>
+      </div>
+    )
+  }
 
-  // Calculate metrics based on filtered projects
-  const totalRevenueUSD = filteredProjects.reduce((sum, project) => {
-    return sum + convertCurrency(project.earnings.amount, project.earnings.currency, "USD")
-  }, 0)
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-center">
+          <p className="text-lg text-red-600 mb-4">Error loading dashboard</p>
+          <p className="text-muted-foreground">{error}</p>
+        </div>
+      </div>
+    )
+  }
 
+  // Get data from dashboardData or use defaults
+  const totalRevenueUSD = dashboardData?.totalRevenue || 0
   const totalRevenueINR = convertCurrency(totalRevenueUSD, "USD", "INR")
-  const activeProjectsCount = filteredProjects.filter((p) => p.status === "In Progress").length
-  const uniqueClientsCount = getUniqueClients(filteredProjects)
+  const activeProjectsCount = dashboardData?.activeProjects || 0
+  const uniqueClientsCount = dashboardData?.totalClients || 0
+  const totalUsers = dashboardData?.totalUsers || 0
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -280,8 +274,8 @@ export default function Dashboard() {
                     <Users className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold">8</div>
-                    <p className="text-xs text-muted-foreground">3 joined this month</p>
+                    <div className="text-2xl font-bold">{totalUsers}</div>
+                    <p className="text-xs text-muted-foreground">Active team members</p>
                   </CardContent>
                 </Card>
                 <Card>
@@ -319,7 +313,10 @@ export default function Dashboard() {
                       <CardDescription>Monthly and yearly revenue trends with aggregated analysis.</CardDescription>
                     </CardHeader>
                     <CardContent className="h-[400px]">
-                      <RevenueChart showYearlyAggregation={true} />
+                      <RevenueChart 
+                        data={dashboardData?.revenueData || []} 
+                        showYearlyAggregation={true} 
+                      />
                     </CardContent>
                   </Card>
                 </TabsContent>
@@ -331,7 +328,7 @@ export default function Dashboard() {
                         <CardDescription>Earnings breakdown by team member.</CardDescription>
                       </CardHeader>
                       <CardContent className="h-[300px]">
-                        <TeamEarningsChart />
+                        <TeamEarningsChart data={dashboardData?.teamEarnings || []} />
                       </CardContent>
                     </Card>
                     <Card>
@@ -340,7 +337,7 @@ export default function Dashboard() {
                         <CardDescription>Projects and earnings per team member.</CardDescription>
                       </CardHeader>
                       <CardContent>
-                        <TeamEarningsTable />
+                        <TeamEarningsTable data={dashboardData?.teamEarnings || []} />
                       </CardContent>
                     </Card>
                   </div>
@@ -362,7 +359,7 @@ export default function Dashboard() {
                   <CardDescription>Complete project tracking with payment history and team management.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ProjectsTable />
+                  <ProjectsTable statusFilter={statusFilter} />
                 </CardContent>
               </Card>
             </div>

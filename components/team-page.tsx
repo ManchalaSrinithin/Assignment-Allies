@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
@@ -18,213 +18,220 @@ import {
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Plus, Mail, Phone, MapPin, Calendar, DollarSign, TrendingUp, Users, Star, Edit, Cake } from "lucide-react"
+import { Plus, Mail, Phone, MapPin, Calendar, DollarSign, TrendingUp, Users, Star, Edit, Cake, Trash2, Save } from "lucide-react"
 import TeamEarningsChart from "@/components/team-earnings-chart"
 import { convertCurrency, formatCurrency, type Currency } from "@/lib/currency"
+import { toast } from "@/hooks/use-toast"
 
-// Enhanced team member data with birthday and emergency contact
-const teamMembers = [
-  {
-    id: "TM-001",
-    name: "Alex Johnson",
-    email: "alex@assignmentallies.com",
-    phone: "+1 (555) 123-4567",
-    role: "Full Stack Developer",
-    avatar: "/placeholder-user.jpg",
-    joinDate: "2023-01-15",
-    birthday: "1990-03-22",
-    location: "New York, USA",
-    projects: 8,
-    earnings: { amount: 15200, currency: "USD" as Currency },
-    lastPayment: "2023-09-15",
-    status: "Active",
-    skills: ["React", "Node.js", "Python", "AWS"],
-    rating: 4.9,
-    completedProjects: 12,
-    ongoingProjects: 3,
-    emergencyContact: {
-      name: "Sarah Johnson",
-      phone: "+1 (555) 123-4568",
-      relationship: "Spouse",
-    },
-  },
-  {
-    id: "TM-002",
-    name: "Sarah Williams",
-    email: "sarah@assignmentallies.com",
-    phone: "+1 (555) 234-5678",
-    role: "UI/UX Designer",
-    avatar: "/placeholder-user.jpg",
-    joinDate: "2023-02-20",
-    birthday: "1992-07-14",
-    location: "Los Angeles, USA",
-    projects: 6,
-    earnings: { amount: 10112, currency: "GBP" as Currency },
-    lastPayment: "2023-09-10",
-    status: "Active",
-    skills: ["Figma", "Adobe XD", "Sketch", "Prototyping"],
-    rating: 4.8,
-    completedProjects: 9,
-    ongoingProjects: 2,
-    emergencyContact: {
-      name: "Mike Williams",
-      phone: "+1 (555) 234-5679",
-      relationship: "Brother",
-    },
-  },
-  {
-    id: "TM-003",
-    name: "Michael Brown",
-    email: "michael@assignmentallies.com",
-    phone: "+1 (555) 345-6789",
-    role: "Backend Developer",
-    avatar: "/placeholder-user.jpg",
-    joinDate: "2022-11-10",
-    birthday: "1988-11-30",
-    location: "Chicago, USA",
-    projects: 10,
-    earnings: { amount: 1541050, currency: "INR" as Currency },
-    lastPayment: "2023-09-20",
-    status: "Active",
-    skills: ["Java", "Spring Boot", "PostgreSQL", "Docker"],
-    rating: 4.9,
-    completedProjects: 15,
-    ongoingProjects: 4,
-    emergencyContact: {
-      name: "Lisa Brown",
-      phone: "+1 (555) 345-6790",
-      relationship: "Wife",
-    },
-  },
-]
+interface TeamMember {
+  id: string
+  name: string
+  email: string
+  phone: string
+  role: string
+  avatar?: string
+  joinDate: string
+  birthday: string
+  location: string
+  projects: number
+  earnings: { amount: number; currency: Currency }
+  lastPayment: string
+  status: string
+  skills: string[]
+  rating: number
+  completedProjects: number
+  ongoingProjects: number
+  emergencyContact: {
+    name: string
+    phone: string
+    relationship: string
+  }
+}
 
-function AddTeamMemberDialog() {
+function AddTeamMemberDialog({ onMemberAdded }: { onMemberAdded: () => void }) {
   const [open, setOpen] = useState(false)
-  const [formData, setFormData] = useState({
+  const [member, setMember] = useState({
     name: "",
     email: "",
-    phone: "",
     role: "",
-    location: "",
+    joinDate: new Date().toISOString().split("T")[0],
     birthday: "",
-    emergencyContactName: "",
-    emergencyContactPhone: "",
-    emergencyContactRelationship: "",
+    skills: [] as string[],
+    emergencyContact: {
+      name: "",
+      phone: "",
+      relationship: "",
+    }
   })
 
-  const handleSubmit = () => {
-    console.log("Adding team member:", formData)
-    setOpen(false)
-    setFormData({
-      name: "",
-      email: "",
-      phone: "",
-      role: "",
-      location: "",
-      birthday: "",
-      emergencyContactName: "",
-      emergencyContactPhone: "",
-      emergencyContactRelationship: "",
-    })
+  const handleSubmit = async () => {
+    if (!member.name || !member.email || !member.role) {
+      toast({
+        title: "Error",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      })
+      return
+    }
+
+    try {
+      const response = await fetch("/api/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer dummy-token",
+        },
+        body: JSON.stringify({
+          ...member,
+          status: "Active",
+          projects: 0,
+          completedProjects: 0,
+          ongoingProjects: 0,
+          rating: 0,
+          earnings: { amount: 0, currency: "USD" },
+          lastPayment: new Date().toISOString().split("T")[0],
+        }),
+      })
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Team member added successfully",
+        })
+        setOpen(false)
+        setMember({
+          name: "",
+          email: "",
+          role: "",
+          joinDate: new Date().toISOString().split("T")[0],
+          birthday: "",
+          skills: [],
+          emergencyContact: {
+            name: "",
+            phone: "",
+            relationship: "",
+          }
+        })
+        onMemberAdded()
+      } else {
+        const errorData = await response.json()
+        throw new Error(errorData.error || "Failed to add team member")
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to add team member",
+        variant: "destructive",
+      })
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button>
-          <Plus className="h-4 w-4 mr-2" />
+          <Plus className="mr-2 h-4 w-4" />
           Add Team Member
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Add New Team Member</DialogTitle>
-          <DialogDescription>Add a new member to your freelancing team</DialogDescription>
+          <DialogDescription>Create a new team member profile</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Full Name</Label>
-            <Input
-              id="name"
-              placeholder="Enter full name"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="Enter email address"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="role">Role</Label>
-            <Select value={formData.role} onValueChange={(value) => setFormData({ ...formData, role: value })}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select role" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="developer">Developer</SelectItem>
-                <SelectItem value="designer">Designer</SelectItem>
-                <SelectItem value="writer">Content Writer</SelectItem>
-                <SelectItem value="manager">Project Manager</SelectItem>
-                <SelectItem value="devops">DevOps Engineer</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="phone">Phone</Label>
-            <Input
-              id="phone"
-              placeholder="Enter phone number"
-              value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="location">Location</Label>
-            <Input
-              id="location"
-              placeholder="Enter location"
-              value={formData.location}
-              onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="birthday">Birthday</Label>
-            <Input
-              id="birthday"
-              type="date"
-              value={formData.birthday}
-              onChange={(e) => setFormData({ ...formData, birthday: e.target.value })}
-            />
-          </div>
-          <div className="space-y-4 border-t pt-4">
-            <Label className="text-sm font-medium">Emergency Contact</Label>
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
+              <Label htmlFor="name">Full Name *</Label>
               <Input
-                placeholder="Emergency contact name"
-                value={formData.emergencyContactName}
-                onChange={(e) => setFormData({ ...formData, emergencyContactName: e.target.value })}
+                id="name"
+                value={member.name}
+                onChange={(e) => setMember({ ...member, name: e.target.value })}
               />
             </div>
             <div className="space-y-2">
+              <Label htmlFor="email">Email *</Label>
               <Input
-                placeholder="Emergency contact phone"
-                value={formData.emergencyContactPhone}
-                onChange={(e) => setFormData({ ...formData, emergencyContactPhone: e.target.value })}
+                id="email"
+                type="email"
+                value={member.email}
+                onChange={(e) => setMember({ ...member, email: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="role">Role *</Label>
+            <Input
+              id="role"
+              value={member.role}
+              onChange={(e) => setMember({ ...member, role: e.target.value })}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="joinDate">Join Date</Label>
+              <Input
+                id="joinDate"
+                type="date"
+                value={member.joinDate}
+                onChange={(e) => setMember({ ...member, joinDate: e.target.value })}
               />
             </div>
             <div className="space-y-2">
+              <Label htmlFor="birthday">Birthday</Label>
               <Input
-                placeholder="Relationship"
-                value={formData.emergencyContactRelationship}
-                onChange={(e) => setFormData({ ...formData, emergencyContactRelationship: e.target.value })}
+                id="birthday"
+                type="date"
+                value={member.birthday}
+                onChange={(e) => setMember({ ...member, birthday: e.target.value })}
               />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="skills">Skills (comma-separated)</Label>
+            <Input
+              id="skills"
+              value={member.skills.join(", ")}
+              onChange={(e) => setMember({ ...member, skills: e.target.value.split(",").map(s => s.trim()).filter(Boolean) })}
+            />
+          </div>
+          <div className="border-t pt-4">
+            <h4 className="font-medium mb-2">Emergency Contact</h4>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="emergencyName">Name</Label>
+                <Input
+                  id="emergencyName"
+                  value={member.emergencyContact.name}
+                  onChange={(e) => setMember({ 
+                    ...member, 
+                    emergencyContact: { ...member.emergencyContact, name: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="emergencyPhone">Phone</Label>
+                <Input
+                  id="emergencyPhone"
+                  value={member.emergencyContact.phone}
+                  onChange={(e) => setMember({ 
+                    ...member, 
+                    emergencyContact: { ...member.emergencyContact, phone: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="emergencyRelationship">Relationship</Label>
+                <Input
+                  id="emergencyRelationship"
+                  value={member.emergencyContact.relationship}
+                  onChange={(e) => setMember({ 
+                    ...member, 
+                    emergencyContact: { ...member.emergencyContact, relationship: e.target.value }
+                  })}
+                />
+              </div>
             </div>
           </div>
           <div className="flex justify-end space-x-2">
@@ -239,7 +246,121 @@ function AddTeamMemberDialog() {
   )
 }
 
-function TeamMemberCard({ member }: { member: (typeof teamMembers)[0] }) {
+function EditTeamMemberDialog({ member, onMemberUpdated }: { member: TeamMember; onMemberUpdated: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [editData, setEditData] = useState({
+    name: member.name,
+    email: member.email,
+    role: member.role,
+    birthday: member.birthday,
+    skills: member.skills,
+    emergencyContact: member.emergencyContact,
+  })
+
+  const handleSubmit = async () => {
+    try {
+      const response = await fetch(`/api/users/${member.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer dummy-token",
+        },
+        body: JSON.stringify(editData),
+      })
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Team member updated successfully",
+        })
+        setOpen(false)
+        onMemberUpdated()
+      } else {
+        const errorData = await response.json()
+        throw new Error(errorData.error || "Failed to update team member")
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update team member",
+        variant: "destructive",
+      })
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Edit className="mr-2 h-4 w-4" />
+          Edit
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Edit Team Member</DialogTitle>
+          <DialogDescription>Update team member information</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="editName">Full Name</Label>
+              <Input
+                id="editName"
+                value={editData.name}
+                onChange={(e) => setEditData({ ...editData, name: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="editEmail">Email</Label>
+              <Input
+                id="editEmail"
+                type="email"
+                value={editData.email}
+                onChange={(e) => setEditData({ ...editData, email: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="editRole">Role</Label>
+              <Input
+                id="editRole"
+                value={editData.role}
+                onChange={(e) => setEditData({ ...editData, role: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="editBirthday">Birthday</Label>
+              <Input
+                id="editBirthday"
+                type="date"
+                value={editData.birthday}
+                onChange={(e) => setEditData({ ...editData, birthday: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="editSkills">Skills (comma-separated)</Label>
+            <Input
+              id="editSkills"
+              value={editData.skills.join(", ")}
+              onChange={(e) => setEditData({ ...editData, skills: e.target.value.split(",").map(s => s.trim()).filter(Boolean) })}
+            />
+          </div>
+          <div className="flex justify-end space-x-2">
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSubmit}>Update Member</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function TeamMemberCard({ member, onDeleteMember, onMemberUpdated }: { member: TeamMember; onDeleteMember: (id: string) => void; onMemberUpdated: () => void }) {
   const [showSkills, setShowSkills] = useState(false)
   const [editMode, setEditMode] = useState(false)
 
@@ -272,14 +393,7 @@ function TeamMemberCard({ member }: { member: (typeof teamMembers)[0] }) {
           <Mail className="h-4 w-4 mr-2" />
           {member.email}
         </div>
-        <div className="flex items-center text-sm text-muted-foreground">
-          <Phone className="h-4 w-4 mr-2" />
-          {member.phone}
-        </div>
-        <div className="flex items-center text-sm text-muted-foreground">
-          <MapPin className="h-4 w-4 mr-2" />
-          {member.location}
-        </div>
+
         <div className="flex items-center text-sm text-muted-foreground">
           <Calendar className="h-4 w-4 mr-2" />
           Joined {new Date(member.joinDate).toLocaleDateString()}
@@ -335,9 +449,10 @@ function TeamMemberCard({ member }: { member: (typeof teamMembers)[0] }) {
             <Plus className="h-4 w-4 mr-2" />
             Add
           </Button>
-          <Button variant="outline" size="sm" className="flex-1 bg-transparent">
-            <Edit className="h-4 w-4 mr-2" />
-            Edit
+          <EditTeamMemberDialog member={member} onMemberUpdated={onMemberUpdated} />
+          <Button variant="outline" size="sm" className="flex-1 bg-transparent" onClick={() => onDeleteMember(member.id)}>
+            <Trash2 className="h-4 w-4 mr-2 text-red-500" />
+            Delete
           </Button>
         </div>
       </CardContent>
@@ -345,7 +460,7 @@ function TeamMemberCard({ member }: { member: (typeof teamMembers)[0] }) {
   )
 }
 
-function PaymentDetailsDialog({ member }: { member: (typeof teamMembers)[0] }) {
+function PaymentDetailsDialog({ member }: { member: TeamMember }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -414,6 +529,89 @@ function PaymentDetailsDialog({ member }: { member: (typeof teamMembers)[0] }) {
 }
 
 export default function TeamPage() {
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchTeamMembers = async () => {
+    try {
+      setLoading(true)
+      const response = await fetch('/api/users', {
+        headers: {
+          'Authorization': 'Bearer dummy-token'
+        }
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to fetch team members')
+      }
+      
+      const data = await response.json()
+      setTeamMembers(data.users || [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch team members')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchTeamMembers()
+  }, [])
+
+  const handleDeleteMember = async (memberId: string) => {
+    if (!confirm("Are you sure you want to delete this team member?")) return
+
+    try {
+      const response = await fetch(`/api/users/${memberId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': 'Bearer dummy-token'
+        }
+      })
+      
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Team member deleted successfully",
+        })
+        fetchTeamMembers()
+      } else {
+        throw new Error('Failed to delete team member')
+      }
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : 'Failed to delete team member',
+        variant: "destructive",
+      })
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+          <p className="mt-2 text-sm">Loading team data...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <div className="text-center">
+          <div className="text-red-500 text-4xl mb-2">⚠️</div>
+          <h3 className="text-lg font-semibold mb-2">Error Loading Team Data</h3>
+          <p className="text-gray-600 mb-4">{error}</p>
+          <Button onClick={fetchTeamMembers}>Retry</Button>
+        </div>
+      </div>
+    )
+  }
+
   const totalEarningsUSD = teamMembers.reduce(
     (sum, member) => sum + convertCurrency(member.earnings.amount, member.earnings.currency, "USD"),
     0,
@@ -428,7 +626,7 @@ export default function TeamPage() {
           <h1 className="text-2xl font-bold tracking-tight">Team Management</h1>
           <p className="text-muted-foreground">Manage your team members, track performance, and handle payments.</p>
         </div>
-        <AddTeamMemberDialog />
+        <AddTeamMemberDialog onMemberAdded={fetchTeamMembers} />
       </div>
 
       {/* Team Overview Stats - Reordered with Total Earnings first */}
@@ -492,7 +690,7 @@ export default function TeamPage() {
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {teamMembers.map((member) => (
-              <TeamMemberCard key={member.id} member={member} />
+                              <TeamMemberCard key={member.id} member={member} onDeleteMember={handleDeleteMember} onMemberUpdated={fetchTeamMembers} />
             ))}
           </div>
         </TabsContent>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
@@ -10,27 +10,211 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Separator } from "@/components/ui/separator"
-import { User, Shield, Palette, Save } from "lucide-react"
+import { User, Shield, Palette, Save, Eye, EyeOff } from "lucide-react"
 import { useTheme } from "next-themes"
 import type { Currency } from "@/lib/currency"
+import { toast } from "@/hooks/use-toast"
+
+interface UserProfile {
+  id: string
+  name: string
+  email: string
+  phone: string
+  company: string
+  location: string
+  bio: string
+  website: string
+  defaultCurrency: Currency
+}
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme()
-  const [defaultCurrency, setDefaultCurrency] = useState<Currency>("USD")
-
-  const [profile, setProfile] = useState({
-    name: "Assignment Allies Admin",
-    email: "admin@assignmentallies.com",
-    phone: "+1 (555) 123-4567",
-    company: "Assignment Allies LLC",
-    location: "New York, USA",
-    bio: "Freelance management platform administrator",
-    website: "https://assignmentallies.com",
+  const [profile, setProfile] = useState<UserProfile>({
+    id: "",
+    name: "",
+    email: "",
+    phone: "",
+    company: "",
+    location: "",
+    bio: "",
+    website: "",
+    defaultCurrency: "USD"
+  })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [showPassword, setShowPassword] = useState(false)
+  const [passwordData, setPasswordData] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
   })
 
-  const handleSaveProfile = () => {
-    console.log("Saving profile:", profile)
-    // Here you would typically save to your backend
+  // Fetch user profile
+  useEffect(() => {
+    fetchUserProfile()
+  }, [])
+
+  const fetchUserProfile = async () => {
+    try {
+      setLoading(true)
+      const response = await fetch('/api/users/me', {
+        headers: {
+          'Authorization': 'Bearer dummy-token'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        setProfile(data.user || {
+          id: "default",
+          name: "Assignment Allies Admin",
+          email: "admin@assignmentallies.com",
+          phone: "+1 (555) 123-4567",
+          company: "Assignment Allies LLC",
+          location: "New York, USA",
+          bio: "Freelance management platform administrator",
+          website: "https://assignmentallies.com",
+          defaultCurrency: "USD"
+        })
+      } else {
+        // Use default profile if API fails
+        setProfile({
+          id: "default",
+          name: "Assignment Allies Admin",
+          email: "admin@assignmentallies.com",
+          phone: "+1 (555) 123-4567",
+          company: "Assignment Allies LLC",
+          location: "New York, USA",
+          bio: "Freelance management platform administrator",
+          website: "https://assignmentallies.com",
+          defaultCurrency: "USD"
+        })
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch profile')
+      // Use default profile on error
+      setProfile({
+        id: "default",
+        name: "Assignment Allies Admin",
+        email: "admin@assignmentallies.com",
+        phone: "+1 (555) 123-4567",
+        company: "Assignment Allies LLC",
+        location: "New York, USA",
+        bio: "Freelance management platform administrator",
+        website: "https://assignmentallies.com",
+        defaultCurrency: "USD"
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleSaveProfile = async () => {
+    try {
+      const response = await fetch(`/api/users/${profile.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer dummy-token",
+        },
+        body: JSON.stringify(profile),
+      })
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Profile updated successfully",
+        })
+      } else {
+        const errorData = await response.json()
+        throw new Error(errorData.error || "Failed to update profile")
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update profile",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleChangePassword = async () => {
+    if (passwordData.newPassword !== passwordData.confirmPassword) {
+      toast({
+        title: "Error",
+        description: "New passwords do not match",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (passwordData.newPassword.length < 8) {
+      toast({
+        title: "Error",
+        description: "Password must be at least 8 characters long",
+        variant: "destructive",
+      })
+      return
+    }
+
+    try {
+      const response = await fetch('/api/users/change-password', {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer dummy-token",
+        },
+        body: JSON.stringify({
+          currentPassword: passwordData.currentPassword,
+          newPassword: passwordData.newPassword,
+        }),
+      })
+
+      if (response.ok) {
+        toast({
+          title: "Success",
+          description: "Password changed successfully",
+        })
+        setPasswordData({
+          currentPassword: "",
+          newPassword: "",
+          confirmPassword: "",
+        })
+      } else {
+        const errorData = await response.json()
+        throw new Error(errorData.error || "Failed to change password")
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to change password",
+        variant: "destructive",
+      })
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+          <p className="mt-2 text-sm">Loading settings...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <div className="text-center">
+          <div className="text-red-500 text-4xl mb-2">⚠️</div>
+          <h3 className="text-lg font-semibold mb-2">Error Loading Settings</h3>
+          <p className="text-gray-600 mb-4">{error}</p>
+          <Button onClick={fetchUserProfile}>Retry</Button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -201,7 +385,7 @@ export default function SettingsPage() {
 
                 <div className="space-y-2">
                   <Label>Default Currency</Label>
-                  <Select value={defaultCurrency} onValueChange={(value: Currency) => setDefaultCurrency(value)}>
+                  <Select value={profile.defaultCurrency} onValueChange={(value: Currency) => setProfile({ ...profile, defaultCurrency: value })}>
                     <SelectTrigger className="w-48">
                       <SelectValue />
                     </SelectTrigger>

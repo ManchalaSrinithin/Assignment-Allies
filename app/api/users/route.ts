@@ -4,78 +4,87 @@ import { requireAuth } from "@/lib/auth"
 import { z } from "zod"
 
 const createUserSchema = z.object({
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
+  name: z.string().min(1),
   email: z.string().email(),
-  role: z.enum(["ADMIN", "MANAGER", "MEMBER"]).optional(),
-  department: z.string().optional(),
-  position: z.string().optional(),
-  salary: z.number().optional(),
-  hourlyRate: z.number().optional(),
+  phone: z.string().optional(),
+  role: z.string().optional(),
+  joinDate: z.string().optional(),
   birthday: z.string().optional(),
-  emergencyContact: z.string().optional(),
-  emergencyPhone: z.string().optional(),
+  location: z.string().optional(),
+  skills: z.array(z.string()).optional(),
+  emergencyContact: z.object({
+    name: z.string().optional(),
+    phone: z.string().optional(),
+    relationship: z.string().optional(),
+  }).optional(),
+  status: z.string().optional(),
+  projects: z.number().optional(),
+  completedProjects: z.number().optional(),
+  ongoingProjects: z.number().optional(),
+  rating: z.number().optional(),
+  earnings: z.object({
+    amount: z.number(),
+    currency: z.string(),
+  }).optional(),
+  lastPayment: z.string().optional(),
 })
 
 export const GET = requireAuth(async (request: NextRequest, context: any, user: any) => {
   try {
-    const { searchParams } = new URL(request.url)
-    const page = Number.parseInt(searchParams.get("page") || "1")
-    const limit = Number.parseInt(searchParams.get("limit") || "10")
-    const search = searchParams.get("search") || ""
-    const role = searchParams.get("role")
-    const isActive = searchParams.get("isActive")
-
-    const skip = (page - 1) * limit
-
-    const where: any = {}
-
-    if (search) {
-      where.OR = [
-        { firstName: { contains: search, mode: "insensitive" } },
-        { lastName: { contains: search, mode: "insensitive" } },
-        { email: { contains: search, mode: "insensitive" } },
-      ]
-    }
-
-    if (role) {
-      where.role = role
-    }
-
-    if (isActive !== null) {
-      where.isActive = isActive === "true"
-    }
-
-    const [users, total] = await Promise.all([
-      prisma.user.findMany({
-        where,
-        skip,
-        take: limit,
-        include: {
-          skills: {
-            include: {
-              skill: true,
-            },
-          },
-          _count: {
-            select: {
-              projectMembers: true,
-              earnings: true,
-            },
+    // For team page, return all users with team member data
+    const users = await prisma.user.findMany({
+      include: {
+        skills: {
+          include: {
+            skill: true,
           },
         },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.user.count({ where }),
-    ])
+        _count: {
+          select: {
+            projectMembers: true,
+            earnings: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    })
+
+    // Transform the data to match exactly what TeamPage expects
+    const transformedUsers = users.map((user: any) => ({
+      id: user.id,
+      name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
+      email: user.email,
+      phone: '', // Phone field doesn't exist in Prisma schema
+      role: user.position || user.role || 'Team Member',
+      avatar: user.avatar || '/placeholder-user.jpg',
+      joinDate: user.createdAt?.toISOString().split('T')[0] || new Date().toISOString().split('T')[0],
+      birthday: user.birthday?.toISOString().split('T')[0] || '',
+      location: '', // Location field doesn't exist in Prisma schema
+      projects: user._count.projectMembers || 0,
+      earnings: { 
+        amount: user.hourlyRate || 0, 
+        currency: 'USD' 
+      },
+      lastPayment: new Date().toISOString().split('T')[0],
+      status: user.isActive ? 'Active' : 'Inactive',
+              skills: user.skills?.map((us: any) => us.skill.name) || [],
+      rating: 0,
+      completedProjects: user._count.projectMembers || 0,
+      ongoingProjects: 0,
+      emergencyContact: {
+        name: user.emergencyContact || '',
+        phone: user.emergencyPhone || '',
+        relationship: '',
+      }
+    }))
 
     return NextResponse.json({
-      users,
+      users: transformedUsers,
       pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
+        page: 1,
+        limit: transformedUsers.length,
+        total: transformedUsers.length,
+        pages: 1,
       },
     })
   } catch (error) {
@@ -91,9 +100,16 @@ export const POST = requireAuth(async (request: NextRequest, context: any, user:
 
     const newUser = await prisma.user.create({
       data: {
-        ...data,
-        supabaseId: `temp_${Date.now()}`, // Temporary ID, should be updated when user signs up
+        firstName: data.name.split(' ')[0] || data.name,
+        lastName: data.name.split(' ').slice(1).join(' ') || '',
+        email: data.email,
+        role: data.role as any || 'MEMBER',
+        position: data.role,
         birthday: data.birthday ? new Date(data.birthday) : null,
+        emergencyContact: data.emergencyContact?.name,
+        emergencyPhone: data.emergencyContact?.phone,
+        isActive: true,
+        supabaseId: `temp_${Date.now()}`,
       },
       include: {
         skills: {

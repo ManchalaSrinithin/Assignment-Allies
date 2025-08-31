@@ -10,6 +10,27 @@ export async function getUser(request: NextRequest) {
     }
 
     const token = authHeader.substring(7)
+    
+    // Development dummy token support
+    if (process.env.NODE_ENV === "development" && token === "dummy-token") {
+      // Return a mock admin user for development
+      return {
+        id: "dev-user-1",
+        email: "admin@company.com",
+        supabaseId: "dev-supabase-id",
+        firstName: "Admin",
+        lastName: "User",
+        role: "ADMIN",
+        department: "Management",
+        position: "System Administrator",
+        isActive: true,
+        preferredCurrency: "USD",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        skills: [],
+      }
+    }
+
     const {
       data: { user },
       error,
